@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Runner Game</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: #eaf5ff;
+      color: #17324d;
+      font-family: system-ui, sans-serif;
+    }
+    .game-wrap { width: min(760px, 100%); text-align: center; }
+    h1 { margin: 0 0 8px; }
+    p { margin: 8px 0 14px; }
+    canvas {
+      display: block;
+      width: 100%;
+      background: linear-gradient(#bfe8ff 0 68%, #8bd36c 68% 100%);
+      border: 3px solid #17324d;
+      border-radius: 12px;
+      touch-action: manipulation;
+    }
+    button {
+      margin-top: 14px;
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 18px;
+      background: #1769aa;
+      color: white;
+      font: inherit;
+      cursor: pointer;
+    }
+    button:hover { background: #0e4e83; }
+    #status { min-height: 1.5em; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <main class="game-wrap">
+    <h1>Runner Game</h1>
+    <p>Press <strong>Space</strong>, <strong>↑</strong>, or tap the game to jump over the blocks.</p>
+    <canvas id="game" width="760" height="360" aria-label="Runner game canvas"></canvas>
+    <p id="status" aria-live="polite">Press a key or tap to start!</p>
+    <button id="restart" type="button">Restart</button>
+  </main>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const statusText = document.getElementById('status');
+    const groundY = 285;
+    let player, obstacles, score, speed, running, gameOver, lastTime, spawnTimer;
+
+    function resetGame() {
+      player = { x: 90, y: groundY - 48, width: 34, height: 48, velocityY: 0, jumping: false };
+      obstacles = [];
+      score = 0;
+      speed = 5;
+      running = false;
+      gameOver = false;
+      lastTime = 0;
+      spawnTimer = 0;
+      statusText.textContent = 'Press a key or tap to start!';
+      draw();
+    }
+
+    function jump() {
+      if (gameOver) return;
+      if (!running) {
+        running = true;
+        statusText.textContent = 'Run, jump, and avoid the blocks!';
+      }
+      if (!player.jumping) {
+        player.velocityY = -13;
+        player.jumping = true;
+      }
+    }
+
+    function addObstacle() {
+      const size = 28 + Math.random() * 18;
+      obstacles.push({ x: canvas.width + 10, y: groundY - size, width: size, height: size });
+    }
+
+    function update(delta) {
+      if (!running || gameOver) return;
+      const scale = delta / 16.67;
+      player.y += player.velocityY * scale;
+      player.velocityY += 0.65 * scale;
+      if (player.y >= groundY - player.height) {
+        player.y = groundY - player.height;
+        player.velocityY = 0;
+        player.jumping = false;
+      }
+
+      spawnTimer += delta;
+      if (spawnTimer > 1250 + Math.random() * 500) {
+        addObstacle();
+        spawnTimer = 0;
+      }
+
+      for (const obstacle of obstacles) obstacle.x -= speed * scale;
+      obstacles = obstacles.filter(obstacle => obstacle.x + obstacle.width > 0);
+      score += delta / 100;
+      speed = Math.min(10, 5 + score / 100);
+
+      for (const obstacle of obstacles) {
+        const hit = player.x + player.width - 6 > obstacle.x + 4 &&
+                    player.x + 6 < obstacle.x + obstacle.width - 4 &&
+                    player.y + player.height - 4 > obstacle.y + 4;
+        if (hit) {
+          gameOver = true;
+          statusText.textContent = `Game over! Score: ${Math.floor(score)}. Press Restart to play again.`;
+        }
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      // Clouds
+      ctx.fillStyle = 'rgba(255,255,255,.85)';
+      ctx.beginPath(); ctx.arc(170, 70, 22, 0, Math.PI * 2); ctx.arc(195, 68, 28, 0, Math.PI * 2); ctx.arc(222, 72, 20, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(520, 105, 18, 0, Math.PI * 2); ctx.arc(543, 101, 24, 0, Math.PI * 2); ctx.arc(567, 106, 17, 0, Math.PI * 2); ctx.fill();
+      // Ground
+      ctx.fillStyle = '#438a3b';
+      ctx.fillRect(0, groundY, canvas.width, 5);
+      ctx.fillStyle = '#d7b477';
+      ctx.fillRect(0, groundY + 5, canvas.width, canvas.height - groundY);
+      // Runner
+      ctx.fillStyle = '#174f9b';
+      ctx.fillRect(player.x + 5, player.y + 16, 25, 30);
+      ctx.fillStyle = '#ffd2a1';
+      ctx.beginPath(); ctx.arc(player.x + 18, player.y + 10, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#172b4d';
+      ctx.fillRect(player.x + 22, player.y + 7, 3, 3);
+      // Simple moving legs
+      ctx.strokeStyle = '#172b4d'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      const legSwing = running && !gameOver ? Math.sin(Date.now() / 65) * 7 : 0;
+      ctx.beginPath(); ctx.moveTo(player.x + 12, player.y + 43); ctx.lineTo(player.x + 10 + legSwing, player.y + 49); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(player.x + 25, player.y + 43); ctx.lineTo(player.x + 27 - legSwing, player.y + 49); ctx.stroke();
+      // Blocks
+      for (const obstacle of obstacles) {
+        ctx.fillStyle = '#db4b3f';
+        ctx.fillRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height);
+        ctx.fillStyle = '#f58a58';
+        ctx.fillRect(obstacle.x + 5, obstacle.y + 5, Math.max(4, obstacle.width - 10), 6);
+      }
+      ctx.fillStyle = '#17324d';
+      ctx.font = 'bold 20px system-ui';
+      ctx.fillText(`Score: ${Math.floor(score)}`, 18, 30);
+      if (!running && !gameOver) {
+        ctx.fillStyle = 'rgba(23,50,77,.75)';
+        ctx.font = 'bold 23px system-ui';
+        ctx.fillText('READY? JUMP TO START!', 245, 180);
+      }
+    }
+
+    function frame(time) {
+      const delta = lastTime ? Math.min(time - lastTime, 40) : 16.67;
+      lastTime = time;
+      update(delta);
+      draw();
+      requestAnimationFrame(frame);
+    }
+
+    document.addEventListener('keydown', event => {
+      if (event.code === 'Space' || event.code === 'ArrowUp') {
+        event.preventDefault();
+        jump();
+      }
+    });
+    canvas.addEventListener('pointerdown', jump);
+    document.getElementById('restart').addEventListener('click', resetGame);
+
+    resetGame();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
